@@ -5,7 +5,7 @@ services:
       PYTHONUNBUFFERED: "1"          # immediate stdout flush
       NVIDIA_VISIBLE_DEVICES: all
     volumes:
-      - ./logs:/app/logs             # ⬅️ only the logs dir, not whole /app
+      - .:/app                       # mount entire repo for easy edits
     deploy:
       resources:
         reservations:

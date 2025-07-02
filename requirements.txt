@@ -1,7 +1,9 @@
 fastapi
 uvicorn[standard]
 transformers==4.53.0
+accelerate
 torch
 sentencepiece
 pika
 python-dotenv
+langdetect==1.0.9

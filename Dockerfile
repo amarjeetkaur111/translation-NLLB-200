@@ -17,4 +17,4 @@ PY
 
 COPY . /app
 # Run the smoke-test on container start
-CMD ["python", "-u", "translator.py"]
+CMD ["python", "-u", "worker.py"]

@@ -5,19 +5,18 @@ This demo container runs a simple translation worker using the NLLB-200 model.
 ## Usage
 
 Build the image and start the worker.  The compose file mounts the entire
-repository into the container so edits on the host are immediately visible:
+repository into the container so edits on the host are immediately visible.
+The container now runs `worker.py`, which consumes translation tasks from a
+RabbitMQ queue called `translation_task`:
 
 ```bash
 docker compose build
 docker compose run worker
 ```
 
-By default the worker translates a small Arabic sample to English.  You can
-provide a path to a text file to translate instead:
-
-```bash
-docker compose run worker translator.py /path/to/file.txt
-```
+The worker listens on RabbitMQ for JSON messages with the keys
+`content`, `target_language`, `meetingID`, `type` and `reply_to`.
+After translation the result is published to the queue named by `reply_to`.
 
 The translation process logs to `logs/translate.log` inside the repository.
 The model loads in half precision with `device_map="auto"` to reduce GPU memory

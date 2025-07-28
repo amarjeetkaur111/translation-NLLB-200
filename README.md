@@ -15,15 +15,18 @@ docker compose run worker
 ```
 
 The worker listens on RabbitMQ for JSON messages with the keys
-`content`, `target_language`, `meetingID`, `type` and `reply_to`.
+`content`, `target_language`, `meetingID`, `type` and `reply_to`.  An optional
+`src_lang` field can be supplied to specify the source language.  When provided
+the worker skips language detection and uses this code directly.
 After translation the result is published to the queue named by `reply_to`.
 
 The translation process logs to `logs/translate.log` inside the repository.
-The model loads in half precision with `device_map="auto"` to reduce GPU memory
-usage. The entire input text is translated in one pass, with its language
-detected at runtime using `langdetect`. `langdetect` is lightweight and works
-well for short snippets. For better accuracy on large or mixed-language text,
-consider integrating `fasttext`, which is more robust but requires a larger
-model file. The `accelerate` package is required when using
-`device_map="auto"` for memory-efficient loading.
+The NLLB model is loaded once at container startup and kept in VRAM so each
+task only performs the translation step.  The entire input text is translated in
+one pass, with its language detected at runtime using `langdetect` when
+`src_lang` is not provided. `langdetect` is lightweight and works well for short
+snippets. For better accuracy on large or mixed-language text, consider
+integrating `fasttext`, which is more robust but requires a larger model file.
+The `accelerate` package is required when using `device_map="auto"` for
+memory-efficient loading.
 

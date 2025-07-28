@@ -36,7 +36,11 @@ def get_rabbitmq_connection():
 def handle_task(ch, method, properties, body):
     payload = json.loads(body)
 
-    translated = translate_text(payload['content'], payload['target_language'])
+    translated = translate_text(
+        payload['content'],
+        payload['target_language'],
+        src_lang=payload.get('src_language'),
+    )
     logging.info("Result %s :", translated)
 
     result = {

@@ -74,10 +74,20 @@ TIMESTAMP_LINE=re.compile(
 
 # ───── load model once ─────
 logging.basicConfig(level=logging.INFO,format="%(asctime)s %(levelname)s %(message)s")
-logging.info("Loading %s on %s …",MODEL_NAME,CUDA_DEVICE)
-tok=AutoTokenizer.from_pretrained(MODEL_NAME)
-model=(AutoModelForSeq2SeqLM.from_pretrained(MODEL_NAME).half()
-       .to(CUDA_DEVICE).eval())
+def load_model():
+    """Load tokenizer and model once at startup."""
+    logging.info("Loading %s on %s …", MODEL_NAME, CUDA_DEVICE)
+    tok = AutoTokenizer.from_pretrained(MODEL_NAME)
+    model = (
+        AutoModelForSeq2SeqLM.from_pretrained(MODEL_NAME)
+        .half()
+        .to(CUDA_DEVICE)
+        .eval()
+    )
+    return tok, model
+
+
+tok, model = load_model()
 
 def _translate_batch(lines:List[str],src:str,bos:int)->List[str]:
     # if src==TGT_LANG: return lines
@@ -87,8 +97,9 @@ def _translate_batch(lines:List[str],src:str,bos:int)->List[str]:
                        no_repeat_ngram_size=3)
     return tok.batch_decode(ids,skip_special_tokens=True)
 
-def translate_text(raw: str, target_lang: str = TGT_LANG) -> str:
-    src = LANG_CODE_MAP.get(detect(raw).lower(), "eng_Latn")
+def translate_text(raw: str, target_lang: str = TGT_LANG, src_lang: str | None = None) -> str:
+    src_code = src_lang.lower() if src_lang else detect(raw).lower()
+    src = LANG_CODE_MAP.get(src_code, src_code if src_lang else "eng_Latn")
     bos = tok.convert_tokens_to_ids(target_lang)
     protected,repl=_protect(raw)
     lines=protected.splitlines(False)

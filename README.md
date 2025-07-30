@@ -17,7 +17,12 @@ docker compose run worker
 The worker listens on RabbitMQ for JSON messages with the keys
 `content`, `target_language`, `meetingID`, `type` and `reply_to`.  An optional
 `src_lang` field can be supplied to specify the source language.  When provided
-the worker skips language detection and uses this code directly.
+the worker skips language detection and uses this code directly. The tokenizer
+is configured with this language so translations remain accurate.
+The `target_language` can now be given as a common ISO language code such as
+`en` or `ar`.  It will be mapped internally to the NLLB language tag required by
+the model.  If the code does not match any known language, translation defaults
+to English.
 After translation the result is published to the queue named by `reply_to`.
 
 The translation process logs to `logs/translate.log` inside the repository.

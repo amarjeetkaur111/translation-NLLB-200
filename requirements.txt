@@ -7,3 +7,4 @@ sentencepiece
 pika
 python-dotenv
 langdetect==1.0.9
+regex

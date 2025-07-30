@@ -42,12 +42,17 @@ def setup_logging() -> None:
 MAX_NEW_DEFAULT = 256
 
 LANG_CODE_MAP: Dict[str, str] = {
-    "af":"afr_Latn","ar":"arb_Arab","de":"deu_Latn","el":"ell_Grek",
-    "en":"eng_Latn","es":"spa_Latn","fr":"fra_Latn","hi":"hin_Deva",
-    "id":"ind_Latn","it":"ita_Latn","ja":"jpn_Jpan","ko":"kor_Hang",
-    "nl":"nld_Latn","pl":"pol_Latn","pt":"por_Latn","ru":"rus_Cyrl",
-    "tr":"tur_Latn","uk":"ukr_Cyrl","vi":"vie_Latn",
-    "zh-cn":"zho_Hans","zh-tw":"zho_Hant","zh":"zho_Hans",
+    "af": "afr_Latn", "ar": "arb_Arab", "bn": "ben_Beng", "bg": "bul_Cyrl",
+    "cs": "ces_Latn", "da": "dan_Latn", "de": "deu_Latn", "el": "ell_Grek",
+    "en": "eng_Latn", "es": "spa_Latn", "fa": "fas_Arab", "fi": "fin_Latn",
+    "fr": "fra_Latn", "gu": "guj_Gujr", "he": "heb_Hebr", "hi": "hin_Deva",
+    "hr": "hrv_Latn", "hu": "hun_Latn", "id": "ind_Latn", "it": "ita_Latn",
+    "ja": "jpn_Jpan", "ko": "kor_Hang", "ml": "mal_Mlym", "mr": "mar_Deva",
+    "ms": "zsm_Latn", "nl": "nld_Latn", "no": "nob_Latn", "pa": "pan_Guru",
+    "pl": "pol_Latn", "pt": "por_Latn", "ro": "ron_Latn", "ru": "rus_Cyrl",
+    "sv": "swe_Latn", "ta": "tam_Taml", "te": "tel_Telu", "th": "tha_Thai",
+    "tr": "tur_Latn", "uk": "ukr_Cyrl", "ur": "urd_Arab", "vi": "vie_Latn",
+    "zh": "zho_Hans", "zh-cn": "zho_Hans", "zh-tw": "zho_Hant",
 }
 
 # ───── protect e-mails / inline code (timestamps handled separately) ─────
@@ -100,7 +105,13 @@ def _translate_batch(lines:List[str],src:str,bos:int)->List[str]:
 def translate_text(raw: str, target_lang: str = TGT_LANG, src_lang: str | None = None) -> str:
     src_code = src_lang.lower() if src_lang else detect(raw).lower()
     src = LANG_CODE_MAP.get(src_code, src_code if src_lang else "eng_Latn")
-    bos = tok.convert_tokens_to_ids(target_lang)
+    tgt_code = target_lang.lower()
+    if tgt_code in LANG_CODE_MAP:
+        tgt = LANG_CODE_MAP[tgt_code]
+    else:
+        tgt = "eng_Latn"
+
+    bos = tok.convert_tokens_to_ids(tgt)
     protected,repl=_protect(raw)
     lines=protected.splitlines(False)
 

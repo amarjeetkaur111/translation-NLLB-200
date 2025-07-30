@@ -29,15 +29,12 @@ TGT_LANG    = os.getenv("TGT_LANG", "hin_Deva")          # default → Hindi
 CUDA_DEVICE = os.getenv("CUDA_DEVICE", "cuda:0")
 BATCH_SIZE  = 12                                            # lines / batch
 
-def setup_logging() -> None:
-    log_dir = pathlib.Path(__file__).parent / "logs"
-    log_dir.mkdir(exist_ok=True)
-    logging.basicConfig(
-        filename=log_dir / "translate.log",
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(message)s",
-        force=True,
-    )
+logging.basicConfig(
+    filename=pathlib.Path(__file__).parent / "logs/translate.log",
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s',
+    force=True,
+)
 
 MAX_NEW_DEFAULT = 256
 
@@ -110,6 +107,9 @@ def translate_text(raw: str, target_lang: str = TGT_LANG, src_lang: str | None =
         tgt = LANG_CODE_MAP[tgt_code]
     else:
         tgt = "eng_Latn"
+
+    if tgt == src or tgt_code == src_code:
+        return raw
 
     bos = tok.convert_tokens_to_ids(tgt)
     protected,repl=_protect(raw)

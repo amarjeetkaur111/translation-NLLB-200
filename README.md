@@ -22,7 +22,8 @@ is configured with this language so translations remain accurate.
 The `target_language` can now be given as a common ISO language code such as
 `en` or `ar`.  It will be mapped internally to the NLLB language tag required by
 the model.  If the code does not match any known language, translation defaults
-to English.
+to English. If the detected or provided source language matches the target
+language, translation is skipped and the original text is returned unchanged.
 After translation the result is published to the queue named by `reply_to`.
 
 The translation process logs to `logs/translate.log` inside the repository.

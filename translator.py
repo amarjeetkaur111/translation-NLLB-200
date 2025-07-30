@@ -52,25 +52,40 @@ LANG_CODE_MAP: Dict[str, str] = {
     "zh": "zho_Hans", "zh-cn": "zho_Hans", "zh-tw": "zho_Hant",
 }
 
+LINK_RE = re.compile(r"\[([^\]]+?)\]\((https?://[^\s)]+)\)")
+def md_to_html(text: str) -> str:
+    """[text](url) → <a href="url">text</a>  (before translation)"""
+    return LINK_RE.sub(r'<a href="\2">\1</a>', text)
+
+HTML_LINK_RE = re.compile(r'<a\s+href="(https?://[^"]+)">(.*?)</a>', re.I | re.S)
+def html_to_md(text: str) -> str:
+    """<a href="url">text</a> → [text](url)  (after translation)"""
+    return HTML_LINK_RE.sub(r'[\2](\1)', text)
+
 # ───── protect e-mails / inline code (timestamps handled separately) ─────
 PROTECT_RE = re.compile(r"""(
       [\w.+-]+@[\w.-]+   |   # e-mail
       `[^`]+`                # inline code
 )""", re.X)
 
-IDX_RE  = re.compile(r"^\d+$")                       # 1, 2, 3 …
-TIME_RE = re.compile(r"^\d{2}:\d{2}:\d{2},\d{3}")    # 00:00:20,959 …
+S_L, S_R = "§§", "§§"
 
-S_L, S_R = "⟬", "⟭"
+def _protect(txt: str) -> Tuple[str, Dict[str, str]]:
+    repl: Dict[str, str] = {}
+    def sub(m):
+        tag = f"{S_L}{len(repl)}{S_R}"
+        repl[tag] = m.group(0)
+        return tag
+    return PROTECT_RE.sub(sub, txt), repl
 
-def _protect(t:str)->Tuple[str,Dict[str,str]]:
-    repl={}; sub=lambda m:(repl.setdefault(f"{S_L}{len(repl)}{S_R}",m.group(0)),)[0]
-    return PROTECT_RE.sub(sub,t),repl
-def _restore(t:str,r:Dict[str,str])->str:
-    for k,v in r.items(): t=t.replace(k,v)
-    return t
+def _restore(txt: str, repl: Dict[str, str]) -> str:
+    for tag, payload in repl.items():
+        txt = txt.replace(tag, payload)
+    return txt
 
 # timestamp-bullet regex
+IDX_RE  = re.compile(r"^\d+$")                       # 1, 2, 3 …
+TIME_RE = re.compile(r"^\d{2}:\d{2}:\d{2},\d{3}")    # 00:00:20,959 …
 TIMESTAMP_LINE=re.compile(
     r"""^(\s*[-•]?\s*(?:\*\*[0-9:. ]+\*\*|\[[0-9:. ]+\])\s*[–-]\s*)(.*)$""",re.X)
 
@@ -82,7 +97,6 @@ def load_model():
     tok = AutoTokenizer.from_pretrained(MODEL_NAME)
     model = (
         AutoModelForSeq2SeqLM.from_pretrained(MODEL_NAME)
-        .half()
         .to(CUDA_DEVICE)
         .eval()
     )
@@ -99,50 +113,56 @@ def _translate_batch(lines:List[str],src:str,bos:int)->List[str]:
                        no_repeat_ngram_size=3)
     return tok.batch_decode(ids,skip_special_tokens=True)
 
-def translate_text(raw: str, target_lang: str = TGT_LANG, src_lang: str | None = None) -> str:
-    src_code = src_lang.lower() if src_lang else detect(raw).lower()
-    src = LANG_CODE_MAP.get(src_code, src_code if src_lang else "eng_Latn")
-    tgt_code = target_lang.lower()
-    if tgt_code in LANG_CODE_MAP:
-        tgt = LANG_CODE_MAP[tgt_code]
-    else:
-        tgt = "eng_Latn"
+def translate_text(raw: str, target_lang: str = TGT_LANG,
+                   src_lang: str | None = None) -> str:
+    # 0) quick detect source
+    src_code = (src_lang or detect(raw)).lower()
+    src = LANG_CODE_MAP.get(src_code, "eng_Latn")
+    tgt = LANG_CODE_MAP.get(target_lang.lower(), target_lang)
 
-    if tgt == src or tgt_code == src_code:
-        return raw
+    if src == tgt:
+        return raw  # nothing to do
 
-    bos = tok.convert_tokens_to_ids(tgt)
-    protected,repl=_protect(raw)
-    lines=protected.splitlines(False)
+    bos_id = tok.convert_tokens_to_ids(tgt)
 
-    out, batch, prefixes=[],[],[]
+    # 1) convert Markdown links to HTML anchors
+    raw = md_to_html(raw)
+
+    # 2) protect e-mails / inline code
+    protected, repl = _protect(raw)
+    lines = protected.splitlines(False)
+
+    out, batch, prefixes = [], [], []
 
     def flush():
-        if not batch: return
-        out.extend(p+t for p,t in zip(prefixes,_translate_batch(batch,src,bos)))
+        if not batch:
+            return
+        out.extend(p + t for p, t in zip(prefixes, _translate_batch(batch, src, bos_id)))
         batch.clear(); prefixes.clear()
 
     for ln in lines:
-        if not ln.strip():          # completely blank → preserve
+        if not ln.strip():
             flush(); out.append(""); continue
-
         if IDX_RE.match(ln) or TIME_RE.match(ln):
-            flush(); out.append(ln)       # copy index / timeline
-            continue
+            flush(); out.append(ln); continue
 
-        m=TIMESTAMP_LINE.match(ln)
+        m = TIMESTAMP_LINE.match(ln)
         if m:
             flush()
-            prefix,body=m.group(1),m.group(2)
+            prefix, body = m.group(1), m.group(2)
             if body.strip():
-                body_tr=_translate_batch([body],src,bos)[0]
-                out.append(prefix+body_tr)
+                body_tr = _translate_batch([body], src, bos_id)[0]
+                out.append(prefix + body_tr)
             else:
-                out.append(prefix)  # no body
+                out.append(prefix)
         else:
             prefixes.append("")
             batch.append(ln)
-            if len(batch)==BATCH_SIZE: flush()
+            if len(batch) == BATCH_SIZE:
+                flush()
     flush()
-    return _restore("\n".join(out),repl)
+
+    # 3) restore protected parts & HTML→Markdown
+    result = _restore("\n".join(out), repl)
+    return html_to_md(result)
 

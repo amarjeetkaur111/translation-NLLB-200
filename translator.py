@@ -16,7 +16,12 @@ from __future__ import annotations
 import logging
 import os
 import pathlib
-import re
+try:
+    import regex as re  # supports \p{...} properties
+    _HAS_REGEX = True
+except ModuleNotFoundError:  # fallback for minimal installs
+    import re
+    _HAS_REGEX = False
 from typing import Dict, List, Tuple
 
 import torch
@@ -62,10 +67,18 @@ def html_to_md(text: str) -> str:
     """<a href="url">text</a> → [text](url)  (after translation)"""
     return HTML_LINK_RE.sub(r'[\2](\1)', text)
 
-# ───── protect e-mails / inline code (timestamps handled separately) ─────
-PROTECT_RE = re.compile(r"""(
-      [\w.+-]+@[\w.-]+   |   # e-mail
-      `[^`]+`                # inline code
+# ───── protect e-mails / inline code / phone numbers / dates / emojis
+#       (timestamps handled separately) ─────
+_EMOJI_RE = (
+    r"(?:\p{Extended_Pictographic}|&\#(?:x[0-9A-Fa-f]{4,6}|\d{3,7});)"
+    if _HAS_REGEX
+    else r"(?:[\U0001F300-\U0001FAFF\u2600-\u26FF\u2700-\u27BF]|&\#(?:x[0-9A-Fa-f]{4,6}|\d{3,7});)"
+)
+
+PROTECT_RE = re.compile(rf"""(
+      [\w.+-]+@[\w.-]+                 | # e-mail
+      `[^`]+`                          | # inline code
+      {_EMOJI_RE}                       # emojis
 )""", re.X)
 
 S_L, S_R = "§§", "§§"

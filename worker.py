@@ -5,12 +5,15 @@ import pathlib
 import pika
 from dotenv import load_dotenv
 
+LOG_DIR = pathlib.Path(__file__).parent / "logs"
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+
 from translator import translate_text
 
 load_dotenv()
 
 logging.basicConfig(
-    filename=pathlib.Path(__file__).parent / "logs/translate.log",
+    filename=LOG_DIR / "translate.log",
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s',
     force=True,

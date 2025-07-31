@@ -16,6 +16,9 @@ from __future__ import annotations
 import logging
 import os
 import pathlib
+
+LOG_DIR = pathlib.Path(__file__).parent / "logs"
+LOG_DIR.mkdir(parents=True, exist_ok=True)
 try:
     import regex as re  # supports \p{...} properties
     _HAS_REGEX = True
@@ -35,7 +38,7 @@ CUDA_DEVICE = os.getenv("CUDA_DEVICE", "cuda:0")
 BATCH_SIZE  = 12                                            # lines / batch
 
 logging.basicConfig(
-    filename=pathlib.Path(__file__).parent / "logs/translate.log",
+    filename=LOG_DIR / "translate.log",
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s',
     force=True,

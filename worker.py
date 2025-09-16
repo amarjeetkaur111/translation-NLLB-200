@@ -38,19 +38,42 @@ def get_rabbitmq_connection():
 
 def handle_task(ch, method, properties, body):
     payload = json.loads(body)
-
-    translated = translate_text(
-        payload['content'],
-        payload['target_language'],
-        src_lang=payload.get('src_language'),
-    )
-    logging.info("Result %s :", translated)
-
-    result = {
-        'translated_content': translated,
-        'type': payload.get('type'),
-        'internalMeetingID': payload.get('internalMeetingID'),
-    }
+    content = payload.get('content')
+    logging.info("Received content: %r (%s)", content, type(content).__name__)
+    if not isinstance(content, str):
+        logging.error("Invalid content type %s: %r", type(content).__name__, content)
+        result = {
+            'error': 'content must be a string',
+            'type': payload.get('type'),
+            'internalMeetingID': payload.get('internalMeetingID'),
+        }
+    else:
+        try:
+            translated = translate_text(
+                content,
+                payload['target_language'],
+                src_lang=payload.get('src_language'),
+            )
+            if translated is None:
+                result = {
+                    'error': 'content must be a string',
+                    'type': payload.get('type'),
+                    'internalMeetingID': payload.get('internalMeetingID'),
+                }
+            else:
+                logging.info("Result %s :", translated)
+                result = {
+                    'translated_content': translated,
+                    'type': payload.get('type'),
+                    'internalMeetingID': payload.get('internalMeetingID'),
+                }
+        except Exception as exc:
+            logging.exception("Translation failed: %s", exc)
+            result = {
+                'error': str(exc),
+                'type': payload.get('type'),
+                'internalMeetingID': payload.get('internalMeetingID'),
+            }
 
     connection = get_rabbitmq_connection()
     channel = connection.channel()

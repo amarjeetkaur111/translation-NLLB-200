@@ -131,6 +131,13 @@ def _translate_batch(lines:List[str],src:str,bos:int)->List[str]:
 
 def translate_text(raw: str, target_lang: str = TGT_LANG,
                    src_lang: str | None = None) -> str:
+    if not isinstance(raw, str):
+        logging.error(
+            "translate_text expected string input, got %s: %r",
+            type(raw).__name__,
+            raw,
+        )
+        return None
     # 0) quick detect source
     src_code = (src_lang or detect(raw)).lower()
     src = LANG_CODE_MAP.get(src_code, "eng_Latn")

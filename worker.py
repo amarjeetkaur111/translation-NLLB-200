@@ -8,7 +8,8 @@ from dotenv import load_dotenv
 LOG_DIR = pathlib.Path(__file__).parent / "logs"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 
-from translator import translate_text
+# Importing this loads the model ONCE and logs the chosen GPU/dtype
+from translator import translate_text, CUDA_DEVICE  # CUDA_DEVICE is exposed by translator.py
 
 load_dotenv()
 
@@ -19,8 +20,11 @@ logging.basicConfig(
     force=True,
 )
 
-logging.info("Worker started and waiting for tasks.")
+logging.getLogger("pika").setLevel(logging.WARNING)
+logging.info("Worker booting; translator bound to %s", CUDA_DEVICE)
 
+QUEUE_IN   = os.getenv("TRANSLATION_QUEUE", "translation_tasks")
+PREFETCH   = int(os.getenv("TRANSLATION_PREFETCH", "1"))
 
 def get_rabbitmq_connection():
     credentials = pika.PlainCredentials(
@@ -32,16 +36,30 @@ def get_rabbitmq_connection():
         port=int(os.getenv('RABBITMQ_PORT')),
         virtual_host=os.getenv('RABBITMQ_VHOST'),
         credentials=credentials,
+        heartbeat=30,
+        blocked_connection_timeout=300,
+        client_properties={"connection_name": "translator_worker"},
     )
     return pika.BlockingConnection(parameters)
 
-
 def handle_task(ch, method, properties, body):
-    payload = json.loads(body)
+    try:
+        payload = json.loads(body)
+    except Exception as e:
+        logging.exception("Bad JSON payload: %s", e)
+        ch.basic_ack(delivery_tag=method.delivery_tag)
+        return
+
     content = payload.get('content')
     logging.info("Received content: %r (%s)", content, type(content).__name__)
+    target_language = payload.get('target_language')
+    src_language = payload.get('src_language')
+
+    logging.info("Task recv: meeting=%s type=%s target=%s",
+                 payload.get('internalMeetingID'), payload.get('type'), target_language)
+
     if not isinstance(content, str):
-        logging.error("Invalid content type %s: %r", type(content).__name__, content)
+        logging.error("Invalid content type %s", type(content).__name__)
         result = {
             'error': 'content must be a string',
             'type': payload.get('type'),
@@ -49,14 +67,10 @@ def handle_task(ch, method, properties, body):
         }
     else:
         try:
-            translated = translate_text(
-                content,
-                payload['target_language'],
-                src_lang=payload.get('src_language'),
-            )
+            translated = translate_text(content, target_language, src_lang=src_language)
             if translated is None:
                 result = {
-                    'error': 'content must be a string',
+                    'error': 'translate_text returned None',
                     'type': payload.get('type'),
                     'internalMeetingID': payload.get('internalMeetingID'),
                 }
@@ -75,33 +89,45 @@ def handle_task(ch, method, properties, body):
                 'internalMeetingID': payload.get('internalMeetingID'),
             }
 
+    # Publish reply on the SAME channel/connection (cheaper & reliable)
     connection = get_rabbitmq_connection()
     channel = connection.channel()
     reply_to = payload.get('reply_to')
-    # channel.queue_declare(queue=reply_to, durable=True)
-    channel.basic_publish(
-        exchange='',
-        routing_key=reply_to,
-        body=json.dumps(result),
-        properties=pika.BasicProperties(
+    try:
+        channel.basic_publish(
+            exchange='',
+            routing_key=reply_to,
+            body=json.dumps(result, ensure_ascii=False),
+            properties=pika.BasicProperties(
                 correlation_id=properties.correlation_id,
-                content_type='application/json'
-            )    
+                content_type='application/json',
+                delivery_mode=2,  # persistent
+            )
         )
-    connection.close()
+        connection.close()
+    except Exception as e:
+        logging.exception("Failed to publish reply to %r: %s", reply_to, e)
+        # NACK with requeue so another worker can retry reply publish
+        ch.basic_nack(delivery_tag=method.delivery_tag, requeue=True)
+        return
 
     ch.basic_ack(delivery_tag=method.delivery_tag)
     logging.info("Finished task for meeting %s", payload.get('internalMeetingID'))
 
-
 def main():
     connection = get_rabbitmq_connection()
     channel = connection.channel()
-    channel.queue_declare(queue='translation_tasks', durable=True)
-    channel.basic_qos(prefetch_count=1)
-    channel.basic_consume(queue='translation_tasks', on_message_callback=handle_task)
-    channel.start_consuming()
-
+    channel.queue_declare(queue=QUEUE_IN, durable=True)
+    channel.basic_qos(prefetch_count=PREFETCH)
+    channel.basic_consume(queue=QUEUE_IN, on_message_callback=handle_task)
+    logging.info("Worker started on queue=%s, prefetch=%d", QUEUE_IN, PREFETCH)
+    try:
+        channel.start_consuming()
+    finally:
+        try:
+            connection.close()
+        except Exception:
+            pass
 
 if __name__ == '__main__':
     main()

@@ -108,6 +108,24 @@ def _restore(txt: str, repl: Dict[str, str]) -> str:
         txt = txt.replace(tag, payload)
     return txt
 
+_SENTINEL = object()
+
+@contextlib.contextmanager
+def _using_src_lang(tokenizer, src_lang: str):
+    """Temporarily assign ``src_lang`` on ``tokenizer`` while yielding."""
+    previous = getattr(tokenizer, "src_lang", _SENTINEL)
+    tokenizer.src_lang = src_lang
+    try:
+        yield
+    finally:
+        if previous is _SENTINEL:
+            try:
+                delattr(tokenizer, "src_lang")
+            except AttributeError:
+                pass
+        else:
+            tokenizer.src_lang = previous
+
 # ── timestamp preservation ────────────────────────────────────────────────────
 IDX_RE  = re.compile(r"^\d+$")                        # SRT index
 TIME_RE = re.compile(r"^\d{2}:\d{2}:\d{2},\d{3}")     # SRT time range lines
@@ -200,21 +218,22 @@ tok, model, CUDA_DEVICE, AMP_CAST_DTYPE = load_model()
 # ── batching core ─────────────────────────────────────────────────────────────
 def _translate_batch(lines: List[str], src: str, bos: int) -> List[str]:
     amp = torch.autocast(device_type="cuda", dtype=AMP_CAST_DTYPE) if CUDA_DEVICE.startswith("cuda") and AMP_CAST_DTYPE else contextlib.nullcontext()
-    with torch.inference_mode(), amp:
-        enc = tok(lines, padding=True, truncation=True, max_length=512, return_tensors="pt")
-        enc = {k: v.to(CUDA_DEVICE, non_blocking=True) for k, v in enc.items()}
-        seq_len = int(enc["input_ids"].shape[1])
-        budget = max(min(int(seq_len * 1.3) + 8, 1024), MAX_NEW_DEFAULT)
-        ids = model.generate(
-            **enc,
-            forced_bos_token_id=bos,
-            max_new_tokens=budget,
-            no_repeat_ngram_size=3,
-            num_beams=1,
-            do_sample=False,
-            use_cache=True,
-        )
-        outs = tok.batch_decode(ids, skip_special_tokens=True)
+    with _using_src_lang(tok, src):
+        with torch.inference_mode(), amp:
+            enc = tok(lines, padding=True, truncation=True, max_length=512, return_tensors="pt")
+            enc = {k: v.to(CUDA_DEVICE, non_blocking=True) for k, v in enc.items()}
+            seq_len = int(enc["input_ids"].shape[1])
+            budget = max(min(int(seq_len * 1.3) + 8, 1024), MAX_NEW_DEFAULT)
+            ids = model.generate(
+                **enc,
+                forced_bos_token_id=bos,
+                max_new_tokens=budget,
+                no_repeat_ngram_size=3,
+                num_beams=1,
+                do_sample=False,
+                use_cache=True,
+            )
+            outs = tok.batch_decode(ids, skip_special_tokens=True)
     return outs
 
 # ── public API ────────────────────────────────────────────────────────────────
@@ -245,44 +264,45 @@ def translate_text(raw: str, target_lang: str = TGT_LANG, src_lang: str | None =
     batch: List[str] = []
     prefixes: List[str] = []
 
-    # pre-compute token lengths for budget packing
-    line_tokens = [(len(tok(ln, truncation=True, max_length=512).input_ids) if ln.strip() else 1) for ln in lines]
+    with _using_src_lang(tok, src):
+        # pre-compute token lengths for budget packing
+        line_tokens = [(len(tok(ln, truncation=True, max_length=512).input_ids) if ln.strip() else 1) for ln in lines]
 
-    def flush():
-        if not batch: return
-        translated = _translate_batch(batch, src, bos_id)
-        out.extend(p + t for p, t in zip(prefixes, translated))
-        batch.clear(); prefixes.clear()
-        flush.cur_tokens = 0
-    flush.cur_tokens = 0  # type: ignore[attr-defined]
+        def flush():
+            if not batch: return
+            translated = _translate_batch(batch, src, bos_id)
+            out.extend(p + t for p, t in zip(prefixes, translated))
+            batch.clear(); prefixes.clear()
+            flush.cur_tokens = 0
+        flush.cur_tokens = 0  # type: ignore[attr-defined]
 
-    for ln, ln_len in zip(lines, line_tokens):
-        if not ln.strip():
-            flush(); out.append(""); continue
-        if IDX_RE.match(ln) or TIME_RE.match(ln):
-            flush(); out.append(ln); continue
+        for ln, ln_len in zip(lines, line_tokens):
+            if not ln.strip():
+                flush(); out.append(""); continue
+            if IDX_RE.match(ln) or TIME_RE.match(ln):
+                flush(); out.append(ln); continue
 
-        m = MARKED_TIME_LINE.match(ln) or PLAIN_TIME_LINE.match(ln)
-        if m:
-            flush()
-            prefix, body = m.group(1), m.group(2)
-            if body.strip():
-                body_tr = _translate_batch([body], src, bos_id)[0]
-                out.append(prefix + body_tr)
-            else:
-                out.append(prefix)
-            continue
+            m = MARKED_TIME_LINE.match(ln) or PLAIN_TIME_LINE.match(ln)
+            if m:
+                flush()
+                prefix, body = m.group(1), m.group(2)
+                if body.strip():
+                    body_tr = _translate_batch([body], src, bos_id)[0]
+                    out.append(prefix + body_tr)
+                else:
+                    out.append(prefix)
+                continue
 
-        # regular line: pack by token budget
-        if flush.cur_tokens + ln_len > MAX_TOKENS_PER_BATCH:
-            flush()
-        prefixes.append("")
-        batch.append(ln)
-        flush.cur_tokens += ln_len
-        if len(batch) >= BATCH_SIZE and flush.cur_tokens >= MAX_TOKENS_PER_BATCH // 2:
-            flush()
+            # regular line: pack by token budget
+            if flush.cur_tokens + ln_len > MAX_TOKENS_PER_BATCH:
+                flush()
+            prefixes.append("")
+            batch.append(ln)
+            flush.cur_tokens += ln_len
+            if len(batch) >= BATCH_SIZE and flush.cur_tokens >= MAX_TOKENS_PER_BATCH // 2:
+                flush()
 
-    flush()
+        flush()
 
     # 3) restore protected & links back to markdown
     result = _restore("\n".join(out), repl)

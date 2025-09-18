@@ -1,7 +1,11 @@
+import atexit
 import json
 import logging
 import os
 import pathlib
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
+
 import pika
 from dotenv import load_dotenv
 
@@ -25,6 +29,12 @@ logging.info("Worker booting; translator bound to %s", CUDA_DEVICE)
 
 QUEUE_IN   = os.getenv("TRANSLATION_QUEUE", "translation_tasks")
 PREFETCH   = int(os.getenv("TRANSLATION_PREFETCH", "1"))
+TRANSLATION_WORKERS = max(1, int(os.getenv("TRANSLATION_WORKERS", "1")))
+
+EXECUTOR = ThreadPoolExecutor(max_workers=TRANSLATION_WORKERS)
+atexit.register(EXECUTOR.shutdown, wait=True)
+
+logging.info("Initialized translation executor with %d worker(s)", TRANSLATION_WORKERS)
 
 def get_rabbitmq_connection():
     credentials = pika.PlainCredentials(
@@ -42,21 +52,44 @@ def get_rabbitmq_connection():
     )
     return pika.BlockingConnection(parameters)
 
-def handle_task(ch, method, properties, body):
+def _publish_reply(payload, properties, result):
+    reply_to = payload.get('reply_to')
+    connection = None
     try:
-        payload = json.loads(body)
-    except Exception as e:
-        logging.exception("Bad JSON payload: %s", e)
-        ch.basic_ack(delivery_tag=method.delivery_tag)
-        return
+        connection = get_rabbitmq_connection()
+        channel = connection.channel()
+        channel.basic_publish(
+            exchange='',
+            routing_key=reply_to,
+            body=json.dumps(result, ensure_ascii=False),
+            properties=pika.BasicProperties(
+                correlation_id=getattr(properties, 'correlation_id', None),
+                content_type='application/json',
+                delivery_mode=2,  # persistent
+            )
+        )
+        return True
+    except Exception as exc:
+        logging.exception("Failed to publish reply to %r: %s", reply_to, exc)
+        return False
+    finally:
+        if connection is not None:
+            with suppress(Exception):
+                connection.close()
 
+
+def _execute_translation_task(payload, properties):
     content = payload.get('content')
     logging.info("Received content: %r (%s)", content, type(content).__name__)
     target_language = payload.get('target_language')
     src_language = payload.get('src_language')
 
-    logging.info("Task recv: meeting=%s type=%s target=%s",
-                 payload.get('internalMeetingID'), payload.get('type'), target_language)
+    logging.info(
+        "Task recv: meeting=%s type=%s target=%s",
+        payload.get('internalMeetingID'),
+        payload.get('type'),
+        target_language,
+    )
 
     if not isinstance(content, str):
         logging.error("Invalid content type %s", type(content).__name__)
@@ -68,6 +101,14 @@ def handle_task(ch, method, properties, body):
     else:
         try:
             translated = translate_text(content, target_language, src_lang=src_language)
+        except Exception as exc:
+            logging.exception("Translation failed: %s", exc)
+            result = {
+                'error': str(exc),
+                'type': payload.get('type'),
+                'internalMeetingID': payload.get('internalMeetingID'),
+            }
+        else:
             if translated is None:
                 result = {
                     'error': 'translate_text returned None',
@@ -81,38 +122,61 @@ def handle_task(ch, method, properties, body):
                     'type': payload.get('type'),
                     'internalMeetingID': payload.get('internalMeetingID'),
                 }
-        except Exception as exc:
-            logging.exception("Translation failed: %s", exc)
-            result = {
-                'error': str(exc),
-                'type': payload.get('type'),
-                'internalMeetingID': payload.get('internalMeetingID'),
-            }
 
-    # Publish reply on the SAME channel/connection (cheaper & reliable)
-    connection = get_rabbitmq_connection()
-    channel = connection.channel()
-    reply_to = payload.get('reply_to')
+    if not _publish_reply(payload, properties, result):
+        return False
+
+    logging.info("Finished task for meeting %s", payload.get('internalMeetingID'))
+    return True
+
+
+def _schedule_ack(channel, delivery_tag, *, requeue):
+    action = 'NACK' if requeue else 'ACK'
+
+    def _callback():
+        try:
+            if requeue:
+                channel.basic_nack(delivery_tag=delivery_tag, requeue=True)
+            else:
+                channel.basic_ack(delivery_tag=delivery_tag)
+        except Exception:
+            logging.exception("Failed to %s delivery %s", action, delivery_tag)
+
     try:
-        channel.basic_publish(
-            exchange='',
-            routing_key=reply_to,
-            body=json.dumps(result, ensure_ascii=False),
-            properties=pika.BasicProperties(
-                correlation_id=properties.correlation_id,
-                content_type='application/json',
-                delivery_mode=2,  # persistent
-            )
-        )
-        connection.close()
+        channel.connection.add_callback_threadsafe(_callback)
+    except Exception:
+        logging.exception("Failed to schedule %s for delivery %s", action, delivery_tag)
+
+
+def handle_task(ch, method, properties, body):
+    try:
+        payload = json.loads(body)
     except Exception as e:
-        logging.exception("Failed to publish reply to %r: %s", reply_to, e)
-        # NACK with requeue so another worker can retry reply publish
-        ch.basic_nack(delivery_tag=method.delivery_tag, requeue=True)
+        logging.exception("Bad JSON payload: %s", e)
+        ch.basic_ack(delivery_tag=method.delivery_tag)
         return
 
-    ch.basic_ack(delivery_tag=method.delivery_tag)
-    logging.info("Finished task for meeting %s", payload.get('internalMeetingID'))
+    try:
+        future = EXECUTOR.submit(_execute_translation_task, payload, properties)
+    except Exception:
+        logging.exception("Failed to submit translation task to executor")
+        _schedule_ack(ch, method.delivery_tag, requeue=True)
+        return
+
+    def _on_complete(fut):
+        try:
+            should_ack = fut.result()
+        except Exception:
+            logging.exception("Translation task crashed; requeueing delivery %s", method.delivery_tag)
+            _schedule_ack(ch, method.delivery_tag, requeue=True)
+            return
+
+        if should_ack is False:
+            _schedule_ack(ch, method.delivery_tag, requeue=True)
+        else:
+            _schedule_ack(ch, method.delivery_tag, requeue=False)
+
+    future.add_done_callback(_on_complete)
 
 def main():
     connection = get_rabbitmq_connection()

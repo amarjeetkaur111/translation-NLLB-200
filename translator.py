@@ -6,7 +6,7 @@ translate_nllb.py — formatting-safe NLLB-200 translator (no manual glossaries)
 Key points
 • No custom tokens or markup conversions (model sees your text as-is)
 • Preserves timestamps more robustly (handles 00:05:23–Text, 00:05– Text, etc.)
-• Minimal protection: emails and `inline code` only (no emoji touching)
+• Minimal protection: emails and `inline code` only (no emoji touching)  <-- kept note; we now also protect emojis internally
 • Fast on 32 GB GPUs: bf16/fp16 + SDPA + token-budget batching + optional compile
 • Auto-selects the GPU with most free memory at startup
 
@@ -91,8 +91,15 @@ HTML_LINK_RE = re.compile(r'<a\s+href="(https?://[^"]+)">(.*?)</a>', re.I | re.S
 def md_to_html(text: str) -> str:      return LINK_RE.sub(r'<a href="\2">\1</a>', text)
 def html_to_md(text: str) -> str:      return HTML_LINK_RE.sub(r'[\2](\1)', text)
 
-# ── minimal protect: emails and `inline code` only (no emoji) ─────────────────
-PROTECT_RE = re.compile(r"([\w.+-]+@[\w.-]+|`[^`]+`)")
+# ── emoji cluster detection (ZWJ + skin tones) ────────────────────────────────
+if _HAS_REGEX:
+    EMOJI_CLUSTER = r'(?:\p{Emoji_Presentation}|\p{Emoji}\uFE0F)(?:\u200D(?:\p{Emoji_Presentation}|\p{Emoji}\uFE0F))*'
+else:
+    # Fallback covers most emojis (incl. flags, misc symbols, SMP blocks)
+    EMOJI_CLUSTER = r'[\u2600-\u27BF\uFE0F\U0001F1E6-\U0001F1FF\U0001F300-\U0001FAFF]+'
+
+# ── minimal protect: emails, `inline code`, and EMOJIS ───────────────────────
+PROTECT_RE = re.compile(rf"([\w.+-]+@[\w.-]+|`[^`]+`|{EMOJI_CLUSTER})")
 S_L, S_R = "⟬", "⟭"   # simple, rare bracket markers; restored exactly
 
 def _protect(txt: str) -> Tuple[str, Dict[str, str]]:
@@ -134,6 +141,22 @@ TIME_RE = re.compile(r"^\d{2}:\d{2}:\d{2},\d{3}")     # SRT time range lines
 PLAIN_TIME_LINE  = re.compile(r'^(\s*\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{2,3})?\s*[–—-]\s*)(.*)$')
 # Marked forms: "**00:05** – Text" or "[00:05] – Text"
 MARKED_TIME_LINE = re.compile(r'^(\s*[-•]?\s*(?:\*\*[0-9:. ]+\*\*|\[[0-9:. ]+\])\s*[–—-]\s*)(.*)$')
+
+# ── preserve Markdown headings/lists and bold-emoji headings ──────────────────
+if _HAS_REGEX:
+    # Headings: keep "##", spaces, and ANY non-letter chunk (numbers, '#', (), etc.) up to first letter
+    MD_H_PREFIX    = re.compile(r'^(\s{0,3}#{1,6}\s*[^\p{L}]*)(.*)$')
+    # Lists/quotes: bullets, blockquotes, ordered (decimal or roman numerals)
+    MD_LIST_PREFIX = re.compile(r'^(\s{0,3}(?:[-*+]\s+|>\s+|(?:\p{N}+|[IVXLCDMivxlcdm]+)[\.)]\s+))(.*)$')
+    # Bold prefix like "**📝 " (freeze until first letter of the heading body)
+    BOLD_PREFIX    = re.compile(r'^(\s*\*\*\s*[^\p{L}]*)(.*)$')
+else:
+    MD_H_PREFIX    = re.compile(r'^(\s{0,3}#{1,6}\s*[^A-Za-z]*)(.*)$')
+    MD_LIST_PREFIX = re.compile(r'^(\s{0,3}(?:[-*+]\s+|>\s+|\d+[\.)]\s+))(.*)$')
+    BOLD_PREFIX    = re.compile(r'^(\s*\*\*\s*[^A-Za-z]*)(.*)$')
+
+# Trailing "**" (optionally followed by punctuation like ":" or "—") to keep out of translation
+BOLD_SUFFIX = re.compile(r'^(.*?)(\*\*)([:：.!?…,\-–—;]?\s*)$')
 
 # ── GPU / dtype selection ─────────────────────────────────────────────────────
 def _auto_select_cuda_device() -> str:
@@ -233,7 +256,11 @@ def _translate_batch(lines: List[str], src: str, bos: int) -> List[str]:
                 do_sample=False,
                 use_cache=True,
             )
-            outs = tok.batch_decode(ids, skip_special_tokens=True)
+            outs = tok.batch_decode(
+                ids,
+                skip_special_tokens=True,
+                clean_up_tokenization_spaces=False,  # ← keep exact spacing/punctuation
+            )
     return outs
 
 # ── public API ────────────────────────────────────────────────────────────────
@@ -256,7 +283,7 @@ def translate_text(raw: str, target_lang: str = TGT_LANG, src_lang: str | None =
     # 1) keep links safe around translation (your original behavior)
     text = md_to_html(raw)
 
-    # 2) minimal protect (email / inline code)
+    # 2) minimal protect (email / inline code / EMOJIS)
     protected, repl = _protect(text)
     lines = protected.splitlines(False)
 
@@ -282,6 +309,7 @@ def translate_text(raw: str, target_lang: str = TGT_LANG, src_lang: str | None =
             if IDX_RE.match(ln) or TIME_RE.match(ln):
                 flush(); out.append(ln); continue
 
+            # Timestamp-like lines with a leading prefix (e.g., "**00:05** – body")
             m = MARKED_TIME_LINE.match(ln) or PLAIN_TIME_LINE.match(ln)
             if m:
                 flush()
@@ -291,6 +319,55 @@ def translate_text(raw: str, target_lang: str = TGT_LANG, src_lang: str | None =
                     out.append(prefix + body_tr)
                 else:
                     out.append(prefix)
+                continue
+
+            # Markdown headings — keep prefix (##, numbers, stray '#', etc.) and translate only body
+            m = MD_H_PREFIX.match(ln)
+            if m:
+                flush()
+                prefix, body = m.group(1), m.group(2)
+                if body.strip():
+                    body_tr = _translate_batch([body], src, bos_id)[0]
+                    out.append(prefix + body_tr)
+                else:
+                    out.append(prefix)
+                continue
+
+            # Markdown lists/quotes — keep markers "1.", "-", ">", etc., translate body
+            m = MD_LIST_PREFIX.match(ln)
+            if m:
+                flush()
+                prefix, body = m.group(1), m.group(2)
+                if body.strip():
+                    body_tr = _translate_batch([body], src, bos_id)[0]
+                    out.append(prefix + body_tr)
+                else:
+                    out.append(prefix)
+                continue
+
+            # Bold emoji headings like "**📝 Title**:" — freeze leading "**📝 " and trailing "**(:)".
+            m = BOLD_PREFIX.match(ln)
+            if m:
+                flush()
+                pre, rest = m.groups()
+                ms = BOLD_SUFFIX.match(rest)
+                if ms:
+                    body, boldend, trail = ms.groups()
+                    suffix = boldend + trail
+                else:
+                    body, suffix = rest, ""
+
+                if body.strip():
+                    body_tr = _translate_batch([body], src, bos_id)[0]
+
+                    # Safety: if source body DOESN'T start with a number but translation DOES, strip it once.
+                    source_has_leading_num = re.match(r'^\s*(?:\d+|[IVXLCDMivxlcdm]+)[\.)]?\s+', body) is not None
+                    if (not source_has_leading_num) and re.match(r'^\s*(?:\d+|[IVXLCDMivxlcdm]+)\s*[#\.)-]?\s+', body_tr):
+                        body_tr = re.sub(r'^\s*(?:\d+|[IVXLCDMivxlcdm]+)\s*[#\.)-]?\s+', '', body_tr, count=1)
+
+                    out.append(pre + body_tr + suffix)
+                else:
+                    out.append(pre + suffix)
                 continue
 
             # regular line: pack by token budget
@@ -308,3 +385,4 @@ def translate_text(raw: str, target_lang: str = TGT_LANG, src_lang: str | None =
     result = _restore("\n".join(out), repl)
     result = html_to_md(result)
     return result
+

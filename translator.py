@@ -75,14 +75,365 @@ except Exception:
     pass
 
 # ── language codes (same mapping as before) ───────────────────────────────────
-LANG_CODE_MAP: Dict[str, str] = {
-    "af":"afr_Latn","ar":"arb_Arab","bn":"ben_Beng","bg":"bul_Cyrl","cs":"ces_Latn","da":"dan_Latn",
-    "de":"deu_Latn","el":"ell_Grek","en":"eng_Latn","es":"spa_Latn","fa":"fas_Arab","fi":"fin_Latn",
-    "fr":"fra_Latn","gu":"guj_Gujr","he":"heb_Hebr","hi":"hin_Deva","hr":"hrv_Latn","hu":"hun_Latn",
-    "id":"ind_Latn","it":"ita_Latn","ja":"jpn_Jpan","ko":"kor_Hang","ml":"mal_Mlym","mr":"mar_Deva",
-    "ms":"zsm_Latn","nl":"nld_Latn","no":"nob_Latn","pa":"pan_Guru","pl":"pol_Latn","pt":"por_Latn",
-    "ro":"ron_Latn","ru":"rus_Cyrl","sv":"swe_Latn","ta":"tam_Taml","te":"tel_Telu","th":"tha_Thai",
-    "tr":"tur_Latn","uk":"ukr_Cyrl","ur":"urd_Arab","vi":"vie_Latn","zh":"zho_Hans","zh-cn":"zho_Hans","zh-tw":"zho_Hant",
+LANG_CODE_MAP = {
+    "af": "afr_Latn",      # Afrikaans
+    "am": "amh_Ethi",      # Amharic
+    "ar": "arb_Arab",      # Arabic (Modern Standard)
+    "ar-latn": "arb_Latn", # Arabic (MSA, Latin transliteration)
+    "ar-eg": "arz_Arab",   # Arabic (Egyptian)
+    "ar-ma": "ary_Arab",   # Arabic (Moroccan Darija)
+    "ar-sa": "ars_Arab",   # Arabic (Najdi)
+    "ar-tn": "aeb_Arab",   # Arabic (Tunisian)
+    "ar-ye": "acq_Arab",   # Arabic (Ta'izzi-Adeni / Yemeni)
+    "ar-iq": "acm_Arab",   # Arabic (Mesopotamian / Iraqi)
+    "apc": "apc_Arab",     # Arabic (North Levantine)
+    "ajp": "ajp_Arab",     # Arabic (South Levantine)
+    "ak": "aka_Latn",      # Akan / Twi-Fante
+    "as": "asm_Beng",      # Assamese
+    "ast": "ast_Latn",     # Asturian
+    "awa": "awa_Deva",     # Awadhi
+    "ay": "ayr_Latn",      # Aymara (Central)
+    "ayr": "ayr_Latn",     # Aymara (Central)
+    "az": "azj_Latn",      # Azerbaijani (North Azeri, Latin)
+    "azj": "azj_Latn",     # Azerbaijani (North Azeri, Latin)
+    "azb": "azb_Arab",     # Azerbaijani (South Azeri, Arabic script)
+    "ba": "bak_Cyrl",      # Bashkir
+    "bak": "bak_Cyrl",     # Bashkir
+    "bm": "bam_Latn",      # Bambara
+    "bam": "bam_Latn",     # Bambara
+    "ban": "ban_Latn",     # Balinese
+    "be": "bel_Cyrl",      # Belarusian
+    "bel": "bel_Cyrl",     # Belarusian
+    "bem": "bem_Latn",     # Bemba
+    "bn": "ben_Beng",      # Bengali
+    "ben": "ben_Beng",     # Bengali
+    "bho": "bho_Deva",     # Bhojpuri
+    "bjn": "bjn_Latn",     # Banjar (Latin)
+    "bjn-arab": "bjn_Arab",# Banjar (Arabic)
+    "bo": "bod_Tibt",      # Tibetan
+    "bod": "bod_Tibt",     # Tibetan
+    "bs": "bos_Latn",      # Bosnian
+    "bos": "bos_Latn",     # Bosnian
+    "bug": "bug_Latn",     # Buginese
+    "bg": "bul_Cyrl",      # Bulgarian
+    "bul": "bul_Cyrl",     # Bulgarian
+    "ca": "cat_Latn",      # Catalan / Valencian
+    "cat": "cat_Latn",     # Catalan / Valencian
+    "ceb": "ceb_Latn",     # Cebuano
+    "cs": "ces_Latn",      # Czech
+    "ces": "ces_Latn",     # Czech
+    "cjk": "cjk_Latn",     # Chokwe
+    "ckb": "ckb_Arab",     # Kurdish (Central / Sorani, Arabic script)
+    "crh": "crh_Latn",     # Crimean Tatar
+    "cy": "cym_Latn",      # Welsh
+    "cym": "cym_Latn",     # Welsh
+    "da": "dan_Latn",      # Danish
+    "dan": "dan_Latn",     # Danish
+    "de": "deu_Latn",      # German
+    "deu": "deu_Latn",     # German
+    "dik": "dik_Latn",     # Dinka (South-Central)
+    "dyu": "dyu_Latn",     # Dyula
+    "dz": "dzo_Tibt",      # Dzongkha
+    "dzo": "dzo_Tibt",     # Dzongkha
+    "el": "ell_Grek",      # Greek
+    "ell": "ell_Grek",     # Greek
+    "en": "eng_Latn",      # English
+    "en-us": "eng_Latn",   # English (US)
+    "en-gb": "eng_Latn",   # English (UK)
+    "eng": "eng_Latn",     # English
+    "eo": "epo_Latn",      # Esperanto
+    "epo": "epo_Latn",     # Esperanto
+    "et": "est_Latn",      # Estonian
+    "est": "est_Latn",     # Estonian
+    "eu": "eus_Latn",      # Basque
+    "eus": "eus_Latn",     # Basque
+    "ee": "ewe_Latn",      # Ewe
+    "ewe": "ewe_Latn",     # Ewe
+    "fo": "fao_Latn",      # Faroese
+    "fao": "fao_Latn",     # Faroese
+    "fj": "fij_Latn",      # Fijian
+    "fij": "fij_Latn",     # Fijian
+    "fi": "fin_Latn",      # Finnish
+    "fin": "fin_Latn",     # Finnish
+    "fon": "fon_Latn",     # Fon
+    "fr": "fra_Latn",      # French
+    "fr-ca": "fra_Latn",   # French (Canada)
+    "fra": "fra_Latn",     # French
+    "fur": "fur_Latn",     # Friulian
+    "ff": "fuv_Latn",      # Fulfulde (Nigerian Fulfulde)
+    "fuv": "fuv_Latn",     # Fulfulde (Nigerian Fulfulde)
+    "gd": "gla_Latn",      # Scottish Gaelic
+    "gla": "gla_Latn",     # Scottish Gaelic
+    "ga": "gle_Latn",      # Irish
+    "gle": "gle_Latn",     # Irish
+    "gl": "glg_Latn",      # Galician
+    "glg": "glg_Latn",     # Galician
+    "gn": "grn_Latn",      # Guarani
+    "grn": "grn_Latn",     # Guarani
+    "gu": "guj_Gujr",      # Gujarati
+    "guj": "guj_Gujr",     # Gujarati
+    "ht": "hat_Latn",      # Haitian Creole
+    "hat": "hat_Latn",     # Haitian Creole
+    "ha": "hau_Latn",      # Hausa (Latin)
+    "hau": "hau_Latn",     # Hausa (Latin)
+    "he": "heb_Hebr",      # Hebrew
+    "iw": "heb_Hebr",      # Hebrew (legacy code)
+    "heb": "heb_Hebr",     # Hebrew
+    "hi": "hin_Deva",      # Hindi
+    "hin": "hin_Deva",     # Hindi
+    "hne": "hne_Deva",     # Chhattisgarhi
+    "hr": "hrv_Latn",      # Croatian
+    "hrv": "hrv_Latn",     # Croatian
+    "hu": "hun_Latn",      # Hungarian
+    "hun": "hun_Latn",     # Hungarian
+    "hy": "hye_Armn",      # Armenian
+    "hye": "hye_Armn",     # Armenian
+    "ig": "ibo_Latn",      # Igbo
+    "ibo": "ibo_Latn",     # Igbo
+    "ilo": "ilo_Latn",     # Ilocano
+    "id": "ind_Latn",      # Indonesian
+    "in": "ind_Latn",      # Indonesian (legacy code)
+    "ind": "ind_Latn",     # Indonesian
+    "is": "isl_Latn",      # Icelandic
+    "isl": "isl_Latn",     # Icelandic
+    "it": "ita_Latn",      # Italian
+    "ita": "ita_Latn",     # Italian
+    "jv": "jav_Latn",      # Javanese
+    "jw": "jav_Latn",      # Javanese (legacy code)
+    "jav": "jav_Latn",     # Javanese
+    "ja": "jpn_Jpan",      # Japanese
+    "jpn": "jpn_Jpan",     # Japanese
+    "kab": "kab_Latn",     # Kabyle
+    "kac": "kac_Latn",     # Jingpho / Kachin
+    "kam": "kam_Latn",     # Kamba
+    "kn": "kan_Knda",      # Kannada
+    "kan": "kan_Knda",     # Kannada
+    "ks": "kas_Arab",      # Kashmiri (Arabic)
+    "ks-deva": "kas_Deva", # Kashmiri (Devanagari)
+    "kas": "kas_Arab",     # Kashmiri (Arabic)
+    "kat": "kat_Geor",     # Georgian
+    "ka": "kat_Geor",      # Georgian
+    "knc": "knc_Latn",     # Kanuri (Central, Latin)
+    "knc-arab": "knc_Arab",# Kanuri (Central, Arabic)
+    "kk": "kaz_Cyrl",      # Kazakh (Cyrillic)
+    "kaz": "kaz_Cyrl",     # Kazakh (Cyrillic)
+    "kbp": "kbp_Latn",     # Kabiyè
+    "kea": "kea_Latn",     # Kabuverdianu (Cape Verdean Creole)
+    "km": "khm_Khmr",      # Khmer
+    "khm": "khm_Khmr",     # Khmer
+    "ki": "kik_Latn",      # Kikuyu
+    "kik": "kik_Latn",     # Kikuyu
+    "rw": "kin_Latn",      # Kinyarwanda
+    "kin": "kin_Latn",     # Kinyarwanda
+    "ky": "kir_Cyrl",      # Kyrgyz (Cyrillic)
+    "kir": "kir_Cyrl",     # Kyrgyz (Cyrillic)
+    "kmb": "kmb_Latn",     # Kimbundu
+    "ku": "kmr_Latn",      # Kurdish (Kurmanji, Latin)
+    "kmr": "kmr_Latn",     # Kurdish (Kurmanji, Latin)
+    "kg": "kon_Latn",      # Kongo
+    "kon": "kon_Latn",     # Kongo
+    "ko": "kor_Hang",      # Korean (Hangul)
+    "kor": "kor_Hang",     # Korean (Hangul)
+    "lo": "lao_Laoo",      # Lao
+    "lao": "lao_Laoo",     # Lao
+    "lij": "lij_Latn",     # Ligurian
+    "li": "lim_Latn",      # Limburgish
+    "lim": "lim_Latn",     # Limburgish
+    "ln": "lin_Latn",      # Lingala
+    "lin": "lin_Latn",     # Lingala
+    "lt": "lit_Latn",      # Lithuanian
+    "lit": "lit_Latn",     # Lithuanian
+    "lmo": "lmo_Latn",     # Lombard
+    "ltg": "ltg_Latn",     # Latgalian
+    "lb": "ltz_Latn",      # Luxembourgish
+    "ltz": "ltz_Latn",     # Luxembourgish
+    "lua": "lua_Latn",     # Luba-Kasai
+    "lg": "lug_Latn",      # Luganda
+    "lug": "lug_Latn",     # Luganda
+    "luo": "luo_Latn",     # Luo (Dholuo)
+    "lus": "lus_Latn",     # Mizo
+    "lv": "lvs_Latn",      # Latvian
+    "lvs": "lvs_Latn",     # Latvian
+    "mag": "mag_Deva",     # Magahi
+    "mai": "mai_Deva",     # Maithili
+    "ml": "mal_Mlym",      # Malayalam
+    "mal": "mal_Mlym",     # Malayalam
+    "mr": "mar_Deva",      # Marathi
+    "mar": "mar_Deva",     # Marathi
+    "min": "min_Latn",     # Minangkabau (Latin)
+    "min-arab": "min_Arab",# Minangkabau (Arabic)
+    "mk": "mkd_Cyrl",      # Macedonian
+    "mkd": "mkd_Cyrl",     # Macedonian
+    "mg": "plt_Latn",      # Malagasy (Plateau Malagasy)
+    "plt": "plt_Latn",     # Malagasy (Plateau)
+    "mt": "mlt_Latn",      # Maltese
+    "mlt": "mlt_Latn",     # Maltese
+    "mni": "mni_Beng",     # Meitei (Manipuri, Bengali script)
+    "mn": "khk_Cyrl",      # Mongolian (Halh, Cyrillic)
+    "khk": "khk_Cyrl",     # Mongolian (Halh, Cyrillic)
+    "mos": "mos_Latn",     # Mossi
+    "mi": "mri_Latn",      # Māori
+    "mri": "mri_Latn",     # Māori
+    "my": "mya_Mymr",      # Burmese
+    "mya": "mya_Mymr",     # Burmese
+    "nl": "nld_Latn",      # Dutch
+    "nld": "nld_Latn",     # Dutch
+    "nn": "nno_Latn",      # Norwegian Nynorsk
+    "nno": "nno_Latn",     # Norwegian Nynorsk
+    "no": "nob_Latn",      # Norwegian Bokmål
+    "nb": "nob_Latn",      # Norwegian Bokmål
+    "nob": "nob_Latn",     # Norwegian Bokmål
+    "ne": "npi_Deva",      # Nepali
+    "npi": "npi_Deva",     # Nepali
+    "nso": "nso_Latn",     # Northern Sotho / Sepedi
+    "nus": "nus_Latn",     # Nuer
+    "ny": "nya_Latn",      # Nyanja / Chewa
+    "nya": "nya_Latn",     # Nyanja / Chewa
+    "oc": "oci_Latn",      # Occitan
+    "oci": "oci_Latn",     # Occitan
+    "om": "gaz_Latn",      # Oromo (West Central / Afaan Oromo)
+    "gaz": "gaz_Latn",     # Oromo (West Central)
+    "or": "ory_Orya",      # Odia (Oriya)
+    "ory": "ory_Orya",     # Odia (Oriya)
+    "pag": "pag_Latn",     # Pangasinan
+    "pa": "pan_Guru",      # Punjabi (Gurmukhi)
+    "pan": "pan_Guru",     # Punjabi (Gurmukhi)
+    "pap": "pap_Latn",     # Papiamento
+    "fa": "pes_Arab",      # Persian (Iranian / Western Persian)
+    "pes": "pes_Arab",     # Persian (Iranian / Western Persian)
+    "pl": "pol_Latn",      # Polish
+    "pol": "pol_Latn",     # Polish
+    "pt": "por_Latn",      # Portuguese
+    "pt-br": "por_Latn",   # Portuguese (Brazil)
+    "pt-pt": "por_Latn",   # Portuguese (Portugal)
+    "por": "por_Latn",     # Portuguese
+    "prs": "prs_Arab",     # Dari (Afghan Persian)
+    "fa-af": "prs_Arab",   # Dari (Afghanistan)
+    "ps": "pbt_Arab",      # Pashto (Southern)
+    "pbt": "pbt_Arab",     # Pashto (Southern)
+    "qu": "quy_Latn",      # Quechua (Ayacucho)
+    "quy": "quy_Latn",     # Quechua (Ayacucho)
+    "ro": "ron_Latn",      # Romanian
+    "ron": "ron_Latn",     # Romanian
+    "rn": "run_Latn",      # Rundi (Kirundi)
+    "run": "run_Latn",     # Rundi (Kirundi)
+    "ru": "rus_Cyrl",      # Russian
+    "rus": "rus_Cyrl",     # Russian
+    "sg": "sag_Latn",      # Sango
+    "sag": "sag_Latn",     # Sango
+    "sa": "san_Deva",      # Sanskrit
+    "san": "san_Deva",     # Sanskrit
+    "sat": "sat_Olck",     # Santali (Ol Chiki)
+    "scn": "scn_Latn",     # Sicilian
+    "shn": "shn_Mymr",     # Shan
+    "si": "sin_Sinh",      # Sinhala
+    "sin": "sin_Sinh",     # Sinhala
+    "sk": "slk_Latn",      # Slovak
+    "slk": "slk_Latn",     # Slovak
+    "sl": "slv_Latn",      # Slovenian
+    "slv": "slv_Latn",     # Slovenian
+    "sm": "smo_Latn",      # Samoan
+    "smo": "smo_Latn",     # Samoan
+    "sn": "sna_Latn",      # Shona
+    "sna": "sna_Latn",     # Shona
+    "sd": "snd_Arab",      # Sindhi (Arabic)
+    "snd": "snd_Arab",     # Sindhi (Arabic)
+    "so": "som_Latn",      # Somali
+    "som": "som_Latn",     # Somali
+    "st": "sot_Latn",      # Southern Sotho (Sesotho)
+    "sot": "sot_Latn",     # Southern Sotho
+    "es": "spa_Latn",      # Spanish
+    "es-419": "spa_Latn",  # Spanish (Latin America)
+    "spa": "spa_Latn",     # Spanish
+    "sq": "als_Latn",      # Albanian (Gheg)
+    "als": "als_Latn",     # Albanian (Gheg)
+    "sc": "srd_Latn",      # Sardinian
+    "srd": "srd_Latn",     # Sardinian
+    "sr": "srp_Cyrl",      # Serbian (Cyrillic)
+    "srp": "srp_Cyrl",     # Serbian (Cyrillic)
+    "ss": "ssw_Latn",      # Swati (siSwati)
+    "ssw": "ssw_Latn",     # Swati (siSwati)
+    "su": "sun_Latn",      # Sundanese
+    "sun": "sun_Latn",     # Sundanese
+    "sv": "swe_Latn",      # Swedish
+    "swe": "swe_Latn",     # Swedish
+    "sw": "swh_Latn",      # Swahili (Kiswahili)
+    "swh": "swh_Latn",     # Swahili
+    "szl": "szl_Latn",     # Silesian
+    "ta": "tam_Taml",      # Tamil
+    "tam": "tam_Taml",     # Tamil
+    "tt": "tat_Cyrl",      # Tatar (Cyrillic)
+    "tat": "tat_Cyrl",     # Tatar (Cyrillic)
+    "te": "tel_Telu",      # Telugu
+    "tel": "tel_Telu",     # Telugu
+    "tg": "tgk_Cyrl",      # Tajik (Cyrillic)
+    "tgk": "tgk_Cyrl",     # Tajik (Cyrillic)
+    "tl": "tgl_Latn",      # Tagalog / Filipino
+    "fil": "tgl_Latn",     # Filipino
+    "tgl": "tgl_Latn",     # Tagalog
+    "th": "tha_Thai",      # Thai
+    "tha": "tha_Thai",     # Thai
+    "ti": "tir_Ethi",      # Tigrinya
+    "tir": "tir_Ethi",     # Tigrinya
+    "taq": "taq_Latn",     # Tamasheq (Latin)
+    "taq-tfng": "taq_Tfng",# Tamasheq (Tifinagh)
+    "tpi": "tpi_Latn",     # Tok Pisin
+    "tn": "tsn_Latn",      # Tswana (Setswana)
+    "tsn": "tsn_Latn",     # Tswana (Setswana)
+    "ts": "tso_Latn",      # Tsonga (Xitsonga)
+    "tso": "tso_Latn",     # Tsonga
+    "tk": "tuk_Latn",      # Turkmen
+    "tuk": "tuk_Latn",     # Turkmen
+    "tum": "tum_Latn",     # Tumbuka
+    "tr": "tur_Latn",      # Turkish
+    "tur": "tur_Latn",     # Turkish
+    "tw": "twi_Latn",      # Twi
+    "twi": "twi_Latn",     # Twi
+    "tzm": "tzm_Tfng",     # Central Atlas Tamazight (Tifinagh)
+    "ug": "uig_Arab",      # Uyghur (Arabic)
+    "uig": "uig_Arab",     # Uyghur (Arabic)
+    "uk": "ukr_Cyrl",      # Ukrainian
+    "ukr": "ukr_Cyrl",     # Ukrainian
+    "umb": "umb_Latn",     # Umbundu
+    "ur": "urd_Arab",      # Urdu
+    "urd": "urd_Arab",     # Urdu
+    "uz": "uzn_Latn",      # Uzbek (Northern, Latin)
+    "uzn": "uzn_Latn",     # Uzbek (Northern, Latin)
+    "vec": "vec_Latn",     # Venetian
+    "vi": "vie_Latn",      # Vietnamese
+    "vie": "vie_Latn",     # Vietnamese
+    "war": "war_Latn",     # Waray
+    "wo": "wol_Latn",      # Wolof
+    "wol": "wol_Latn",     # Wolof
+    "xh": "xho_Latn",      # Xhosa
+    "xho": "xho_Latn",     # Xhosa
+    "yi": "ydd_Hebr",      # Yiddish
+    "ji": "ydd_Hebr",      # Yiddish (legacy code)
+    "ydd": "ydd_Hebr",     # Yiddish
+    "yo": "yor_Latn",      # Yoruba
+    "yor": "yor_Latn",     # Yoruba
+    "yue": "yue_Hant",     # Yue Chinese (Cantonese, Traditional)
+    "zh": "zho_Hans",      # Chinese (Simplified)
+    "zh-cn": "zho_Hans",   # Chinese (Simplified, Mainland)
+    "zh-tw": "zho_Hant",   # Chinese (Traditional, Taiwan)
+    "zh-hk": "zho_Hant",   # Chinese (Traditional, Hong Kong)
+    "zho": "zho_Hans",     # Chinese (Simplified)
+    "zho-hant": "zho_Hant",# Chinese (Traditional)
+    "ms": "zsm_Latn",      # Malay (Standard Malay)
+    "zsm": "zsm_Latn",     # Malay (Standard Malay)
+    "zu": "zul_Latn",      # Zulu
+    "zul": "zul_Latn",     # Zulu
+    "ace": "ace_Latn",     # Acehnese (Latin)
+    "ace-arab": "ace_Arab",# Acehnese (Arabic)
+    "acm": "acm_Arab",     # Arabic (Mesopotamian / Iraqi)
+    "acq": "acq_Arab",     # Arabic (Ta'izzi-Adeni / Yemeni)
+    "aeb": "aeb_Arab",     # Arabic (Tunisian)
+    "aka": "aka_Latn",     # Akan
+    "arb": "arb_Arab",     # Arabic (Modern Standard)
+    "arb-latn": "arb_Latn",# Arabic (MSA, Latin transliteration)
+    "ars": "ars_Arab",     # Arabic (Najdi)
+    "ary": "ary_Arab",     # Arabic (Moroccan Darija)
+    "arz": "arz_Arab"      # Arabic (Egyptian)
 }
 
 # ── markdown links round-trip (kept as in your original) ──────────────────────

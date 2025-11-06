@@ -26,6 +26,7 @@ FORCE_TRANSLATE=0                   # set 1 to bypass src==tgt short-circuit
 
 from __future__ import annotations
 import logging, os, pathlib, contextlib
+from logging.handlers import RotatingFileHandler
 from typing import Dict, List, Tuple
 
 import torch
@@ -35,12 +36,33 @@ from langdetect import detect
 # ── logging ───────────────────────────────────────────────────────────────────
 LOG_DIR = pathlib.Path(__file__).parent / "logs"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
-logging.basicConfig(
-    filename=LOG_DIR / "translate.log",
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(message)s",
-    force=True,
-)
+
+_LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
+_MAX_LOG_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+_MAX_LOG_FILES = 10
+
+
+def _configure_logging() -> None:
+    """Configure application logging with rotation to keep log sizes bounded."""
+
+    handler = RotatingFileHandler(
+        LOG_DIR / "translate.log",
+        maxBytes=_MAX_LOG_SIZE_BYTES,
+        backupCount=_MAX_LOG_FILES - 1,
+        encoding="utf-8",
+    )
+    formatter = logging.Formatter(_LOG_FORMAT)
+    handler.setFormatter(formatter)
+
+    logging.basicConfig(
+        handlers=[handler],
+        level=logging.INFO,
+        format=_LOG_FORMAT,
+        force=True,
+    )
+
+
+_configure_logging()
 
 # Prefer 'regex' if available (better Unicode), else stdlib re
 try:

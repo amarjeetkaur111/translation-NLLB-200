@@ -19,13 +19,8 @@ from translator import translate_text, CUDA_DEVICE  # CUDA_DEVICE is exposed by 
 
 load_dotenv()
 
-logging.basicConfig(
-    filename=LOG_DIR / "translate.log",
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    force=True,
-)
-
+# Logging is configured in translator.py (imported above) and already set up
+# with rotation; avoid reconfiguring it here so rotation stays active.
 logging.getLogger("pika").setLevel(logging.WARNING)
 logging.info("Worker booting; translator bound to %s", CUDA_DEVICE)
 

@@ -1,5 +1,5 @@
 services:
-  worker:
+  translator:
     build: .
     environment:
       PYTHONUNBUFFERED: "1"          # immediate stdout flush
@@ -11,7 +11,8 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: all
+              # count: all
+              device_ids: ["${GPU_ID}"]
               capabilities: [gpu]
     restart: always
 
